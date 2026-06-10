@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fishbone Diagram</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>
+/* ── Reset ── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+/* ── Design Tokens ── */
+:root{
+  --teal:#1BAA9F;
+  --teal-2:#27C4B8;
+  --teal-bg:#EDF8F7;
+  --teal-dark:#13857C;
+  --orange:#E8733A;
+  --orange-bg:#FEF2EB;
+  --orange-dark:#C45A25;
+  --text:#1A2530;
+  --text-2:#4A5C6E;
+  --muted:#96A8BC;
+  --border:#DDE5EC;
+  --panel-bg:#FFFFFF;
+}
+
+/* ── Body ── */
+body{
+  font-family:'Noto Sans TC','Inter',Arial,sans-serif;
+  background:
+    radial-gradient(ellipse at 15% 60%, rgba(27,170,159,.07) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 15%, rgba(232,115,58,.05) 0%, transparent 50%),
+    linear-gradient(155deg,#EEF3F8 0%,#EBF6F5 45%,#F1F5EE 100%);
+  min-height:100vh;
+  padding:32px 24px;
+  overflow-x:auto;   /* 高縮放時允許橫向捲動，不壓縮版面 */
+}
+
+/* ── Page card ── */
+.page{
+  background:var(--panel-bg);
+  max-width:1340px;
+  min-width:900px;   /* 確保版面不被壓縮，高縮放時顯示捲軸 */
+  margin:0 auto;
+  border-radius:18px;
+  box-shadow:0 4px 40px rgba(27,170,159,.10),0 1px 6px rgba(0,0,0,.06);
+  overflow:hidden;
+  padding-left:40px;
+}
+
+/* ── Title header ── */
+.title-hdr{
+  padding:18px 24px 14px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  background:linear-gradient(95deg,#FFFFFF 55%,#EDF8F7 100%);
+}
+.title-hdr h1{
+  font-size:17px;font-weight:700;color:var(--text);
+  letter-spacing:2px;display:flex;align-items:center;gap:10px;
+  white-space:nowrap;
+}
+.title-hdr h1::before{
+  content:'';display:inline-block;
+  width:4px;height:20px;
+  background:linear-gradient(180deg,var(--teal-2),var(--teal-dark));
+  border-radius:3px;
+}
+.title-hdr .sub{
+  font-size:10.5px;color:var(--muted);margin-top:6px;
+  display:flex;align-items:center;gap:5px;flex-wrap:wrap;
+}
+.meta-label{
+  font-size:9px;font-weight:700;color:var(--teal);
+  text-transform:uppercase;letter-spacing:1px;white-space:nowrap;
+}
+.meta-sep{color:var(--border);margin:0 3px;}
+.meta-input{
+  font-family:'Noto Sans TC',Arial,sans-serif;
+  font-size:10.5px;color:var(--text-2);
+  border:none;border-bottom:1px dashed var(--border);
+  background:transparent;outline:none;
+  padding:1px 4px;width:110px;
+  transition:border-color .2s,color .2s;
+}
+.meta-input:focus{border-bottom-color:var(--teal);color:var(--text);}
+.meta-input::placeholder{color:#D0DAE4;}
+.meta-date{width:120px;color:var(--text-2);cursor:pointer;}
+.edit-hint{font-size:10px;color:var(--muted);}
+
+/* ── Problem bar ── */
+.prob-bar{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 24px;
+  background:var(--teal-bg);
+  border-bottom:2px solid var(--teal);
+  border-left:5px solid var(--orange);
+}
+.plabel{
+  font-size:9px;font-weight:700;
+  color:var(--teal-dark);
+  text-transform:uppercase;letter-spacing:1.4px;white-space:nowrap;
+}
+.ptext{
+  flex:1;min-width:0;
+  font-size:15px;font-weight:700;color:var(--text);
+  border:none;background:transparent;outline:none;font-family:inherit;
+}
+.ptext::placeholder{color:#B8CDD8;}
+
+/* ── Cause/Effect label bar ── */
+.ce-bar{
+  display:flex;justify-content:space-between;
+  padding:5px 24px;
+  border-bottom:1px solid var(--border);
+  font-size:9.5px;font-weight:700;
+  color:var(--muted);letter-spacing:1.2px;text-transform:uppercase;
+  background:#FAFBFC;
+}
+
+/* ── Diagram wrapper ── */
+.diagram{display:flex;position:relative;}
+.cols{flex:1;min-width:0;}
+.top-row,.bot-row{display:grid;grid-template-columns:1fr 1fr 1fr;}
+
+/* ── Panels ── */
+.panel{
+  padding:14px 16px 10px;
+  border-right:2px solid var(--teal);
+  min-height:230px;min-width:200px;  /* 防止欄位被壓太窄 */
+  display:flex;flex-direction:column;
+  transition:background .2s;
+}
+.panel:hover{background:#FAFEFE;}
+.panel:last-child{border-right:none;}
+.top-row .panel:first-child,.bot-row .panel:first-child{border-left:2px solid var(--teal);}
+
+.phdr{
+  padding-bottom:8px;
+  border-bottom:2px solid var(--teal-bg);
+  margin-bottom:8px;
+  display:flex;align-items:center;gap:7px;
+}
+.phdr::before{
+  content:'';display:block;
+  width:3px;height:15px;
+  background:linear-gradient(180deg,var(--teal-2),var(--teal-dark));
+  border-radius:2px;flex-shrink:0;
+}
+.pname{font-style:italic;font-weight:700;font-size:13px;color:var(--teal-dark);white-space:nowrap;}
+
+/* ── Cause items ── */
+.clist{display:flex;flex-direction:column;gap:2px;flex:1;}
+.ci{
+  display:flex;align-items:center;gap:6px;
+  padding:3px 5px;border-radius:5px;
+  border-left:2px solid transparent;
+  transition:all .15s;
+}
+.ci:hover{background:var(--teal-bg);border-left-color:var(--teal-2);}
+.cinput{
+  flex:1;min-width:0;
+  font-family:'Noto Sans TC',Arial,sans-serif;
+  font-size:11.5px;color:var(--text-2);
+  border:none;background:transparent;outline:none;padding:1px 2px;
+}
+.cinput:focus{color:var(--text);}
+.cinput::placeholder{color:#D0DAE4;}
+.xbtn{
+  flex-shrink:0;background:none;border:none;
+  color:#C8D5E0;cursor:pointer;font-size:13px;
+  padding:0 2px;line-height:1;opacity:0;
+  transition:opacity .15s,color .12s;border-radius:3px;
+}
+.ci:hover .xbtn{opacity:1;}
+.xbtn:hover{color:#E05252;background:rgba(224,82,82,.08);}
+.add-btn{
+  margin-top:8px;width:100%;
+  background:none;border:1px dashed var(--border);
+  border-radius:6px;padding:4px 8px;
+  font-size:10px;color:var(--muted);
+  cursor:pointer;font-family:inherit;
+  transition:all .18s;letter-spacing:.3px;
+  white-space:nowrap;
+}
+.add-btn:hover{color:var(--teal);border-color:var(--teal);background:var(--teal-bg);}
+.empty-m{font-size:11px;color:#C8D5E0;font-style:italic;padding:10px 4px;}
+
+/* ── Spine ── */
+.spine-row{height:32px;position:relative;overflow:visible;}
+.spine-line{
+  position:absolute;top:14px;left:0;right:-10px;height:4px;
+  background:linear-gradient(90deg,var(--teal-dark),var(--teal-2));
+}
+/* Vertical connectors — extend ±3px into panels to bridge rendering gap */
+.sv{
+  position:absolute;width:2px;
+  top:-3px;bottom:-3px;
+  background:var(--teal);z-index:1;
+}
+.sv0{left:0;}                         /* sv0 visual centre = 0+1 = 1px          */
+.sv1{left:calc(33.333% - 2px);}       /* sv1 visual centre = calc(33.333%-1px)  */
+.sv2{left:calc(66.666% - 2px);}       /* sv2 visual centre = calc(66.666%-1px)  */
+
+/* CSS triangle centre = left + border-left-width (= left + 7)
+   To align triangle centre on sv centre:  left = sv_centre - 7
+   sv0:  1  - 7 = -6px
+   sv1:  calc(33.333%-1px) - 7 = calc(33.333%-8px)
+   sv2:  calc(66.666%-1px) - 7 = calc(66.666%-8px)               */
+.sm0{left:-6px;}
+.sm1{left:calc(33.333% - 8px);}
+.sm2{left:calc(66.666% - 8px);}
+
+/* ▼  Standard downward triangle; tip at spine centre y=16px
+   top + border-top = 7 + 9 = 16 ✓                               */
+.sm-d{
+  position:absolute;top:7px;width:0;height:0;
+  border-left:7px solid transparent;
+  border-right:7px solid transparent;
+  border-top:9px solid var(--teal);
+  z-index:2;
+}
+
+/* ▲  Standard upward triangle; tip at spine centre y=16px
+   top = 16 → tip (element top) = 16 ✓                           */
+.sm-u{
+  position:absolute;top:16px;width:0;height:0;
+  border-left:7px solid transparent;
+  border-right:7px solid transparent;
+  border-bottom:9px solid var(--teal);
+  z-index:2;
+}
+/* Right arrow — orange accent */
+.sa{position:absolute;top:4px;right:-22px;width:0;height:0;
+  border-top:12px solid transparent;border-bottom:12px solid transparent;
+  border-left:28px solid var(--orange);}
+
+/* ── Effect box ── */
+.eff-side{
+  width:215px;flex-shrink:0;
+  display:flex;align-items:flex-start;
+  padding:16px 20px 16px 24px;position:relative;
+}
+.eff-box{
+  background:linear-gradient(140deg,var(--orange-bg) 0%,#FFF9F6 100%);
+  border:2px solid var(--orange);
+  border-radius:12px;
+  padding:16px 12px;
+  font-size:13px;font-weight:700;color:var(--text);
+  line-height:1.65;text-align:center;width:100%;
+  box-shadow:0 4px 18px rgba(232,115,58,.13);
+}
+
+/* ── Legend / footer ── */
+.legend{
+  padding:10px 24px;
+  border-top:1px solid var(--border);
+  display:flex;align-items:center;gap:14px;
+  font-size:10px;color:var(--muted);
+  background:linear-gradient(90deg,#FAFBFC 50%,#EDF8F7 100%);
+  flex-wrap:wrap;
+}
+.hint{margin-left:auto;font-size:9.5px;}
+
+/* ── Export button ── */
+.export-btn{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:6px 18px;
+  background:linear-gradient(135deg,var(--teal-2),var(--teal-dark));
+  color:#fff;border:none;border-radius:20px;
+  font-size:11.5px;font-weight:600;cursor:pointer;
+  font-family:inherit;letter-spacing:.5px;
+  box-shadow:0 2px 10px rgba(27,170,159,.28);
+  transition:all .2s;
+}
+.export-btn:hover{
+  box-shadow:0 4px 16px rgba(27,170,159,.38);
+  transform:translateY(-1px);
+  background:linear-gradient(135deg,var(--teal),var(--teal-dark));
+}
+.export-btn:active{transform:translateY(0);box-shadow:0 2px 6px rgba(27,170,159,.2);}
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- Title -->
+<div class="title-hdr">
+  <div>
+    <h1>FISHBONE DIAGRAM</h1>
+    <div class="sub">
+      <span class="meta-label">部門</span><input class="meta-input" id="meta-dept" type="text" placeholder="填寫部門..." spellcheck="false">
+      <span class="meta-sep">&middot;</span>
+      <span class="meta-label">負責人</span><input class="meta-input" id="meta-owner" type="text" placeholder="填寫負責人..." spellcheck="false">
+      <span class="meta-sep">&middot;</span>
+      <span class="meta-label">日期</span><input class="meta-input meta-date" id="meta-date" type="date">
+    </div>
+  </div>
+  <div class="edit-hint">✎ 點擊欄位即可編輯</div>
+</div>
+
+<!-- Problem bar -->
+<div class="prob-bar">
+  <span class="plabel">Problem Statement</span>
+  <input type="text" class="ptext" id="prob" value="" placeholder="輸入問題描述..." spellcheck="false">
+</div>
+
+<!-- Cause / Effect labels -->
+<div class="ce-bar">
+  <span>Cause</span>
+  <span>Effect/Problem</span>
+</div>
+
+<!-- Diagram -->
+<div class="diagram">
+
+  <!-- 3-column area -->
+  <div class="cols">
+
+    <!-- TOP PANELS -->
+    <div class="top-row">
+
+      <div class="panel">
+        <div class="phdr"><span class="pname">Equipment &nbsp;設備</span></div>
+        <div class="clist" id="l-eq"></div>
+        <button class="add-btn" onclick="add('l-eq')">＋ 新增原因</button>
+      </div>
+
+      <div class="panel">
+        <div class="phdr"><span class="pname">Process &amp; Design &nbsp;製程設計</span></div>
+        <div class="clist" id="l-pd"></div>
+        <button class="add-btn" onclick="add('l-pd')">＋ 新增原因</button>
+      </div>
+
+      <div class="panel">
+        <div class="phdr"><span class="pname">People &nbsp;人員</span></div>
+        <div class="clist" id="l-pp"><div class="empty-m">尚無已識別原因</div></div>
+        <button class="add-btn" onclick="add('l-pp')">＋ 新增原因</button>
+      </div>
+
+    </div>
+
+    <!-- SPINE -->
+    <div class="spine-row">
+      <div class="spine-line"></div>
+      <div class="sv sv0"></div>
+      <div class="sv sv1"></div>
+      <div class="sv sv2"></div>
+      <div class="sm-d sm0"></div><div class="sm-u sm0"></div>
+      <div class="sm-d sm1"></div><div class="sm-u sm1"></div>
+      <div class="sm-d sm2"></div><div class="sm-u sm2"></div>
+      <div class="sa"></div>
+    </div>
+
+    <!-- BOTTOM PANELS -->
+    <div class="bot-row">
+
+      <div class="panel">
+        <div class="phdr"><span class="pname">Materials &nbsp;材料</span></div>
+        <div class="clist" id="l-mt"></div>
+        <button class="add-btn" onclick="add('l-mt')">＋ 新增原因</button>
+      </div>
+
+      <div class="panel">
+        <div class="phdr"><span class="pname">Environment &nbsp;環境</span></div>
+        <div class="clist" id="l-ev"></div>
+        <button class="add-btn" onclick="add('l-ev')">＋ 新增原因</button>
+      </div>
+
+      <div class="panel">
+        <div class="phdr"><span class="pname">Management &nbsp;管理</span></div>
+        <div class="clist" id="l-mg"><div class="empty-m">尚無已識別原因</div></div>
+        <button class="add-btn" onclick="add('l-mg')">＋ 新增原因</button>
+      </div>
+
+    </div>
+
+  </div><!-- /cols -->
+
+  <!-- Effect box -->
+  <div class="eff-side">
+    <div class="eff-box" id="eff-display" style="color:#ccc;font-style:italic;">輸入問題描述...</div>
+  </div>
+
+</div><!-- /diagram -->
+
+<!-- Legend -->
+<div class="legend">
+  <button class="export-btn" onclick="exportToExcel()">&#9660; 匯出 Excel</button>
+  <span class="hint">點擊欄位編輯 &nbsp;·&nbsp; ＋ 新增 &nbsp;·&nbsp; hover → × 刪除</span>
+</div>
+
+</div>
+<script>
+const DATA={
+  'l-eq':[],
+  'l-pd':[],
+  'l-pp':[],
+  'l-mt':[],
+  'l-ev':[],
+  'l-mg':[],
+};
+
+function alignEffBox(){
+  const spine=document.querySelector('.spine-row');
+  const side=document.querySelector('.eff-side');
+  const box=document.querySelector('.eff-box');
+  if(!spine||!side||!box) return;
+  const spineCenter=spine.getBoundingClientRect().top+spine.getBoundingClientRect().height/2;
+  const sideTop=side.getBoundingClientRect().top;
+  const sidePad=14;
+  const mt=spineCenter-sideTop-sidePad-box.offsetHeight/2;
+  box.style.marginTop=Math.max(0,mt)+'px';
+}
+window.addEventListener('resize',alignEffBox);
+
+for(const [id,items] of Object.entries(DATA)){
+  if(!items.length) continue;
+  const l=document.getElementById(id);
+  const em=l.querySelector('.empty-m'); if(em) em.remove();
+  items.forEach(({v,l:lv})=>{
+    const d=document.createElement('div'); d.className='ci';
+    d.innerHTML=`<input class="cinput" type="text" value="${v.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" placeholder="輸入原因..."><button class="xbtn" onclick="del(this)">×</button>`;
+    l.appendChild(d);
+  });
+}
+
+document.getElementById('prob').addEventListener('input',function(){
+  const box=document.getElementById('eff-display');
+  if(this.value){
+    box.textContent=this.value;
+    box.style.color='';box.style.fontStyle='';
+  } else {
+    box.textContent='輸入問題描述...';
+    box.style.color='#ccc';box.style.fontStyle='italic';
+  }
+});
+
+function del(btn){const i=btn.closest('.ci'),l=i.parentElement;i.remove();chk(l);}
+function chk(l){
+  const it=l.querySelectorAll('.ci'),em=l.querySelector('.empty-m');
+  if(!it.length&&!em){const m=document.createElement('div');m.className='empty-m';m.textContent='尚無已識別原因';l.appendChild(m);}
+  else if(it.length&&em) em.remove();
+}
+function add(id){
+  const l=document.getElementById(id),em=l.querySelector('.empty-m');
+  if(em) em.remove();
+  const i=document.createElement('div'); i.className='ci';
+  i.innerHTML='<input class="cinput" type="text" placeholder="輸入原因..."><button class="xbtn" onclick="del(this)">×</button>';
+  l.appendChild(i); i.querySelector('.cinput').focus();
+}
+
+// Run after layout is fully rendered
+requestAnimationFrame(()=>requestAnimationFrame(alignEffBox));
+
+async function exportToExcel(){
+  const wb=new ExcelJS.Workbook();
+  wb.creator='Fishbone Diagram';
+  wb.created=new Date();
+  const ws=wb.addWorksheet('Cause & Effect Analysis');
+
+  // 關閉預設格線，只有明確設定框線的儲存格才顯示格線
+  ws.views=[{showGridLines:false}];
+
+  // Column widths
+  ws.columns=[
+    {width:60},{width:16},{width:34},{width:12},{width:16}
+  ];
+
+  const hdBlue='FF2D4B8A', hdWhite='FFFFFFFF', probPink='FFFFD7D7', emptyGrey='FFF5F5F5';
+
+  const setFill=(cell,argb)=>{cell.fill={type:'pattern',pattern:'solid',fgColor:{argb}};};
+  const setBorder=(row)=>{
+    ['A','B','C','D','E'].forEach(c=>{
+      row.getCell(c).border={top:{style:'thin',color:{argb:'FFD0D0D0'}},bottom:{style:'thin',color:{argb:'FFD0D0D0'}},left:{style:'thin',color:{argb:'FFD0D0D0'}},right:{style:'thin',color:{argb:'FFD0D0D0'}}};
+    });
+  };
+
+  // ── Meta info ──
+  const dept=document.getElementById('meta-dept').value||'';
+  const owner=document.getElementById('meta-owner').value||'';
+  const date=document.getElementById('meta-date').value||'';
+  const metaParts=[dept&&`部門：${dept}`,owner&&`負責人：${owner}`,date&&`日期：${date}`].filter(Boolean).join('　·　');
+
+  // ── Title ──
+  const r1=ws.addRow(['Cause and Effect Analysis','','','','']);
+  ws.mergeCells('A1:E1');
+  r1.getCell('A').font={bold:true,size:14,color:{argb:'FF1A2A4A'}};
+  r1.getCell('A').alignment={horizontal:'left',vertical:'middle'};
+  r1.height=22;
+
+  // ── Meta subtitle ──
+  if(metaParts){
+    const r2=ws.addRow([metaParts,'','','','']);
+    ws.mergeCells(`A2:E2`);
+    r2.getCell('A').font={size:9,color:{argb:'FF999999'},italic:true};
+    r2.getCell('A').alignment={horizontal:'left',vertical:'middle'};
+    r2.height=14;
+    ws.addRow([]); // spacer
+  } else {
+    ws.addRow([]); // spacer
+  }
+
+  // ── Problem Statement ──
+  const probVal=document.getElementById('prob').value||'';
+  const r3=ws.addRow(['EFFECT/PROBLEM:',probVal,'','','']);
+  ws.mergeCells('B3:E3');
+  r3.getCell('A').font={bold:true,size:11};
+  r3.getCell('A').alignment={horizontal:'right',vertical:'middle'};
+  const probCell=r3.getCell('B');
+  probCell.font={bold:true,size:11};
+  setFill(probCell,probPink);
+  probCell.alignment={horizontal:'center',vertical:'middle'};
+  r3.height=18;
+
+  ws.addRow([]); // spacer
+
+  // ── Categories ──
+  const CATS=[
+    {id:'l-eq',name:'Equipment'},
+    {id:'l-pd',name:'Process & Design'},
+    {id:'l-pp',name:'People'},
+    {id:'l-mt',name:'Materials'},
+    {id:'l-ev',name:'Environment'},
+    {id:'l-mg',name:'Management'},
+  ];
+
+  for(const cat of CATS){
+    // Header row
+    const hr=ws.addRow([cat.name,'Possibility','Validation & Result','Data','Judgment']);
+    hr.height=16;
+    ['A','B','C','D','E'].forEach(c=>{
+      const cell=hr.getCell(c);
+      setFill(cell,hdBlue);
+      cell.font={bold:true,italic:true,color:{argb:hdWhite},size:11};
+      cell.alignment={horizontal:c==='A'?'left':'center',vertical:'middle'};
+      cell.border={top:{style:'thin',color:{argb:'FF000000'}},bottom:{style:'thin',color:{argb:'FF000000'}},left:{style:'thin',color:{argb:'FF000000'}},right:{style:'thin',color:{argb:'FF000000'}}};
+    });
+
+    // Cause rows
+    const container=document.getElementById(cat.id);
+    const inputs=[...container.querySelectorAll('.cinput')];
+    // 有資料時才產生列；無資料則補 3 列空白但不加框線
+    const hasData=inputs.length>0;
+    const rows=hasData?inputs:Array(3).fill(null);
+    rows.forEach(inp=>{
+      const val=inp?inp.value:'';
+      const dr=ws.addRow([val,'','','','']);
+      dr.height=15;
+      if(hasData) setBorder(dr);   // 只有真正有原因的列才加框線
+      dr.getCell('A').alignment={vertical:'middle'};
+      // Possibility dropdown
+      dr.getCell('B').dataValidation={
+        type:'list',
+        allowBlank:true,
+        formulae:['"Low,Medium,High"'],
+        showDropDown:false,
+        error:'請選擇 Low / Medium / High',
+        errorStyle:'warning',
+        showErrorMessage:true,
+      };
+      dr.getCell('B').alignment={horizontal:'center',vertical:'middle'};
+      // Judgment dropdown
+      dr.getCell('E').dataValidation={
+        type:'list',
+        allowBlank:true,
+        formulae:['"Rule Out,Miner Factor,Main Factor"'],
+        showDropDown:false,
+        error:'請選擇 Rule Out / Miner Factor / Main Factor',
+        errorStyle:'warning',
+        showErrorMessage:true,
+      };
+      dr.getCell('E').alignment={horizontal:'center',vertical:'middle'};
+    });
+
+    ws.addRow([]); // spacer between categories
+  }
+
+  // ── Conditional formatting for Judgment column ──
+  ws.addConditionalFormatting({
+    ref:'E1:E500',
+    rules:[
+      {
+        type:'expression',
+        priority:1,
+        formulae:['$E1="Main Factor"'],
+        style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFF7B7B'},fgColor:{argb:'FFFF7B7B'}},font:{color:{argb:'FF9C0006'},bold:true}},
+      },
+      {
+        type:'expression',
+        priority:2,
+        formulae:['$E1="Miner Factor"'],
+        style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFFEB9C'},fgColor:{argb:'FFFFEB9C'}},font:{color:{argb:'FF9C6500'},bold:true}},
+      },
+      {
+        type:'expression',
+        priority:3,
+        formulae:['$E1="Rule Out"'],
+        style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFC6EFCE'},fgColor:{argb:'FFC6EFCE'}},font:{color:{argb:'FF276221'},bold:true}},
+      },
+    ]
+  });
+
+  // ── Conditional formatting for Possibility column ──
+  // Apply to entire B column data range
+  ws.addConditionalFormatting({
+    ref:'B1:B500',
+    rules:[
+      {
+        type:'expression',
+        priority:1,
+        formulae:['$B1="High"'],
+        style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFF7B7B'},fgColor:{argb:'FFFF7B7B'}},font:{color:{argb:'FF9C0006'},bold:true}},
+      },
+      {
+        type:'expression',
+        priority:2,
+        formulae:['$B1="Medium"'],
+        style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFFFEB9C'},fgColor:{argb:'FFFFEB9C'}},font:{color:{argb:'FF9C6500'},bold:true}},
+      },
+      {
+        type:'expression',
+        priority:3,
+        formulae:['$B1="Low"'],
+        style:{fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFC6EFCE'},fgColor:{argb:'FFC6EFCE'}},font:{color:{argb:'FF276221'},bold:true}},
+      },
+    ]
+  });
+
+  // ── Download ──
+  const buf=await wb.xlsx.writeBuffer();
+  const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  const ts=new Date().toISOString().slice(0,10);
+  a.download=`CauseEffect_${ts}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
