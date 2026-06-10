@@ -512,8 +512,7 @@ async function exportToExcel(){
   const probCell=r3.getCell('B');
   probCell.font={bold:true,size:11};
   setFill(probCell,probPink);
-  probCell.alignment={horizontal:'center',vertical:'middle'};
-  r3.height=18;
+  probCell.alignment={horizontal:'center',vertical:'middle',wrapText:true};
 
   ws.addRow([]); // spacer
 
@@ -548,9 +547,8 @@ async function exportToExcel(){
     rows.forEach(inp=>{
       const val=inp?inp.value:'';
       const dr=ws.addRow([val,'','','','']);
-      dr.height=15;
       if(hasData) setBorder(dr);   // 只有真正有原因的列才加框線
-      dr.getCell('A').alignment={vertical:'middle'};
+      dr.getCell('A').alignment={vertical:'middle',wrapText:true};
       // Possibility dropdown
       dr.getCell('B').dataValidation={
         type:'list',
